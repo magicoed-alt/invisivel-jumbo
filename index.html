@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-title" content="Invisível Jumbo">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<title>Invisível Jumbo</title>
+<script>
+/* Antes do iOS 13.4 a câmera NÃO funciona em webapp instalado (só dentro do Safari).
+   Por isso o modo "app" só é ligado quando o aparelho aceita. */
+(function(){
+  var ua=navigator.userAgent,ios=0,m=ua.match(/OS (\d+)[_.](\d+)/);
+  if(/iPad|iPhone|iPod/.test(ua)&&m)ios=+m[1]+(+m[2])/100;
+  else if(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1){m=ua.match(/Version\/(\d+)\.(\d+)/);if(m)ios=+m[1]+(+m[2])/100}
+  window.IOS=ios;window.OLD=ios>0&&ios<13.04;
+  if(!window.OLD){
+    document.write('<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="manifest" href="manifest.webmanifest">');
+  }
+})();
+</script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100vh;min-height:100%;background:#000;overflow:hidden;overscroll-behavior:none;color:#fff;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Helvetica Neue",sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%}
+button{font-family:inherit;color:inherit}
+.hidden{display:none!important}
+#root{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden;background:#000}
+#cam{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;background:#000}
+#blink{position:absolute;left:0;top:0;right:0;bottom:0;background:#000;opacity:0;pointer-events:none}
+
+/* ---------- interface da câmera (medidas tiradas do print do iPad) ---------- */
+#ui{position:absolute;left:0;top:0;right:0;bottom:0;pointer-events:none}
+.c{position:absolute;transform:translate(-50%,-50%)}
+.rnd{width:44px;height:44px;border-radius:50%;background:rgba(62,56,48,.62);right:29px}
+.rnd.c{transform:translateY(-50%)}
+.rnd svg{position:absolute;left:0;top:0;width:44px;height:44px}
+#hdr{top:calc(50% - 196px)}#tmr{top:calc(50% - 142px)}
+#hdr text{font:400 13.5px -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;letter-spacing:.4px;fill:#fff}
+#hdr.on text{fill:#ffcc00}#hdr.on line{display:none}
+#flip{right:32px;top:calc(50% - 76px);width:38px;height:30px;transform:translateY(-50%)}
+#shut{right:18px;top:50%;width:66px;height:66px;border-radius:50%;background:#fff;box-shadow:0 0 0 .75px rgba(60,55,48,.55);transform:translateY(-50%)}
+#shut i{position:absolute;left:6px;top:6px;right:6px;bottom:6px;border-radius:50%;border:1.5px solid #85796c;background:#fff}
+#shut.dn i{background:#cfcfcf}
+#thumb{right:30px;top:calc(50% + 84px);width:42px;height:42px;border-radius:3px;background:#000;transform:translateY(-50%)}
+#modes{position:absolute;right:18px;top:calc(50% + 138px);width:92px;height:187px;overflow:hidden;font-size:13.5px;font-weight:400;letter-spacing:.6px;
+  -webkit-mask-image:linear-gradient(transparent 0,rgba(0,0,0,.25) 4%,#000 20%,#000 82%,rgba(0,0,0,.25) 96%,transparent 100%)}
+#modes span{position:absolute;left:0;width:100%;text-align:center;line-height:28px;white-space:nowrap}
+#modes .sel{color:#ffcc00;background:rgba(62,56,48,.62);border-radius:14px}
+#zoom{position:absolute;left:0;top:calc(50% - 140px);width:64px;height:280px}
+#zoom b{position:absolute;left:27px;width:10px;height:1.5px;background:#fff}
+#zoom b.v{width:1.5px;height:10px;left:31.25px;top:5.25px}
+#zoom .trk{position:absolute;left:29.25px;top:35px;width:5.5px;height:203px;border-radius:3px;background:rgba(60,55,48,.6)}
+#knob{position:absolute;left:20px;top:238px;width:24px;height:24px;border-radius:50%;border:1.75px solid #ffcc00}
+#focus{position:absolute;left:0;top:0;width:125px;height:125px;margin:-62.5px 0 0 -62.5px;border:1px solid rgba(240,196,44,.95);opacity:0;transition:opacity .45s}
+#focus.on{opacity:1;transition:none;animation:fz .28s ease-out}
+@keyframes fz{from{width:190px;height:190px;margin:-95px 0 0 -95px}to{width:125px;height:125px;margin:-62.5px 0 0 -62.5px}}
+#focus u{position:absolute;background:rgba(240,196,44,.95)}
+#focus u:nth-child(1){left:50%;top:0;width:1px;height:6px}#focus u:nth-child(2){left:50%;bottom:0;width:1px;height:6px}
+#focus u:nth-child(3){top:50%;left:0;height:1px;width:6px}#focus u:nth-child(4){top:50%;right:0;height:1px;width:6px}
+#dot{position:absolute;top:26px;width:9px;height:9px;border-radius:50%;background:#ffcc00;opacity:0}
+#dot.on{opacity:1}
+
+/* ---------- baralho ---------- */
+#deck{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform;pointer-events:none;visibility:hidden}
+#face{width:100%;height:100%;opacity:0;background:center/100% 100% no-repeat;will-change:opacity}
+#face.box{box-shadow:0 14px 34px rgba(0,0,0,.42),0 3px 8px rgba(0,0,0,.35)}
+#face.png{-webkit-filter:drop-shadow(0 12px 20px rgba(0,0,0,.42));filter:drop-shadow(0 12px 20px rgba(0,0,0,.42))}
+
+#touch{position:absolute;left:0;top:0;right:0;bottom:0;touch-action:none}
+
+/* ---------- aviso inicial / erro ---------- */
+.card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:86%;max-width:440px;background:#161616;border:1px solid #333;border-radius:20px;padding:26px 24px;text-align:center;z-index:30}
+.card h2{margin:0 0 10px;font-size:22px}.card p{margin:0 0 18px;font-size:16px;line-height:1.45;color:#c9c9c9}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:700;background:#e11d2a;color:#fff}
+.btn.alt{background:#2b2b2b;margin-top:10px}
+
+/* ---------- ajustes ---------- */
+#menu{position:absolute;left:0;top:0;right:0;bottom:0;z-index:40;background:#0b0b0b;overflow-y:scroll;-webkit-overflow-scrolling:touch;padding:44px 0 60px}
+.wrap{width:90%;max-width:620px;margin:0 auto}
+.top{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:22px}
+.kick{font-size:12px;letter-spacing:.2em;color:#e11d2a;font-weight:700}
+h1{margin:4px 0 0;font-size:34px;letter-spacing:-.01em}
+#ver{font-size:14px;color:#9a9a9a;margin-top:4px}
+.top .btn{width:auto;padding:13px 24px;font-size:17px}
+h3{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:#9a9a9a;margin:26px 0 8px;font-weight:600}
+.grp{background:#171717;border-radius:16px;padding:4px 16px}
+.row{display:flex;align-items:center;min-height:56px;border-bottom:1px solid #272727;padding:8px 0}
+.row:last-child{border-bottom:0}
+.row label{flex:none;width:150px;font-size:16px;margin-right:12px}
+.row input[type=range]{flex:1;min-width:0}
+.row output{flex:none;width:66px;text-align:right;font-size:16px;font-weight:600}
+.hint{font-size:14px;line-height:1.45;color:#9a9a9a;margin:8px 4px 0}
+.seg{display:flex;flex:1;background:#0b0b0b;border-radius:11px;padding:3px}
+.seg button{flex:1;border:0;background:none;color:#b5b5b5;padding:11px 4px;border-radius:9px;font-size:15px;min-width:0}
+.seg button.on{background:#e11d2a;color:#fff;font-weight:700}
+input[type=range]{-webkit-appearance:none;appearance:none;height:32px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:#3b3b3b}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-12px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.boxes{display:flex}
+.boxes div{width:31%;margin-right:3.5%;text-align:center;font-size:14px;color:#b5b5b5}
+.boxes div:last-child{margin-right:0}
+.boxes i{display:block;width:100%;padding-top:143%;border-radius:8px;border:3px solid #2b2b2b;background:#171717 center/contain no-repeat;margin-bottom:6px;position:relative}
+.boxes .on{color:#fff;font-weight:700}.boxes .on i{border-color:#e11d2a}
+.boxes i.add:after{content:"+";position:absolute;left:0;right:0;top:50%;margin-top:-30px;font:300 46px/60px -apple-system,sans-serif;color:#e11d2a}
+#how{font-size:15px;line-height:1.5;color:#d5d5d5;padding:12px 16px 12px 34px;margin:0}
+#how li{margin:5px 0}
+
+#calib{position:absolute;left:0;top:0;right:0;bottom:0;z-index:50;background:#0b0b0b;text-align:center}
+#calib img{position:absolute;border-radius:4.1%/2.9%}
+#calib p{position:absolute;left:8%;right:8%;top:34px;margin:0;font-size:16px;line-height:1.45;color:#d5d5d5}
+#calib .ft{position:absolute;left:8%;right:8%;bottom:34px}
+#calib .ft div{display:flex;align-items:center;margin-bottom:12px}
+#calib input{flex:1}#calib button.s{width:54px;height:48px;border:0;border-radius:12px;background:#2b2b2b;font-size:24px;margin:0 8px}
+</style>
+</head>
+<body>
+<div id="root">
+  <video id="cam" playsinline webkit-playsinline muted autoplay></video>
+  <div id="ui">
+    <div id="zoom"><b class="v"></b><b style="top:9.5px"></b><div class="trk"></div><div id="knob"></div><b style="top:273px"></b></div>
+    <div id="hdr" class="c rnd"><svg viewBox="0 0 44 44"><text x="22.2" y="27" text-anchor="middle">HDR</text><line x1="13.5" y1="12.5" x2="32.5" y2="31.5" stroke="#fff" stroke-width="1.3"/></svg></div>
+    <div id="tmr" class="c rnd"><svg viewBox="0 0 44 44" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"><path d="M22 15.6V12.2A9.8 9.8 0 1 1 14.6 15.6"/><path d="M17.300 17l5 5.200" stroke-width="1.5"/><circle cx="22.100" cy="22" r="1.1" fill="#fff" stroke="none"/></svg></div>
+    <div id="flip" class="c"><svg viewBox="0 0 38 30" width="38" height="30" fill="none" stroke="#fff" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"><path d="M4 5h6.5l2.2-2.8A2.2 2.2 0 0 1 14.400 1.400h9.200a2.200 2.200 0 0 1 1.700.8L27.500 5H34a2.500 2.500 0 0 1 2.500 2.500v18A2.500 2.500 0 0 1 34 28H4a2.500 2.500 0 0 1-2.500-2.500v-18A2.500 2.500 0 0 1 4 5z"/><path d="M5 2.800h3"/><path d="M12 15.600a7.200 7.200 0 0 1 12.600-4.300M26.400 17.200a7.200 7.200 0 0 1-12.600 4.300"/><path d="M8.700 16.800h6.600l-3.300-4.500zM29.700 16h-6.600l3.300 4.500z" fill="#fff" stroke="none"/></svg></div>
+    <div id="shut" class="c"><i></i></div>
+    <canvas id="thumb" class="c" width="84" height="84"></canvas>
+    <div id="modes"><span style="top:-15px">LAPSE</span><span style="top:31px">VÍDEO</span><span class="sel" style="top:78px">FOTO</span><span style="top:125px">QUADRADO</span><span style="top:172px">PANORAMA</span></div>
+    <div id="focus"><u></u><u></u><u></u><u></u></div>
+  </div>
+  <div id="deck"><div id="face"></div></div>
+  <div id="dot"></div>
+  <div id="blink"></div>
+  <div id="touch"></div>
+
+  <div id="start" class="card hidden"><h2 id="stT"></h2><p id="stP"></p><button class="btn" id="stB"></button></div>
+
+  <div id="menu" class="hidden"><div class="wrap">
+    <div class="top"><div><div class="kick">EDUARDO BRAZ · DIGITAL MAGIC</div><h1>Invisível Jumbo</h1><div id="ver"></div></div><button class="btn" id="close">Pronto</button></div>
+
+    <h3>Baralho</h3>
+    <div class="boxes" id="boxes">
+      <div data-v="rider"><i style="background-image:url(caixa-rider.jpg)"></i>Rider Back</div>
+      <div data-v="elite"><i style="background-image:url(caixa-elite.jpg)"></i>Elite Edition</div>
+      <div data-v="foto"><i id="myBox" class="add"></i><span id="myCap">Minha foto</span></div>
+    </div>
+
+    <h3>Acionar (segurar o canto de baixo)</h3>
+    <div class="grp">
+      <div class="row"><label>Canto</label><div class="seg" data-k="corner"><button data-v="left">Esquerdo</button><button data-v="both">Os dois</button><button data-v="right">Direito</button></div></div>
+      <div class="row"><label>Tempo segurando</label><input type="range" data-k="hold" min="0.4" max="3" step="0.1"><output></output></div>
+      <div class="row"><label>Marcação visual</label><div class="seg" data-k="mark"><button data-v="hdr">HDR amarelo</button><button data-v="dot">Ponto no alto</button><button data-v="both">Os dois</button></div></div>
+    </div>
+    <p class="hint">A marcação fica acesa durante a contagem e apaga quando o baralho começa a surgir. Segurar o canto de novo durante a contagem cancela.</p>
+
+    <h3>Aparição</h3>
+    <div class="grp">
+      <div class="row"><label>Timer</label><input type="range" data-k="delay" min="0" max="60" step="1"><output></output></div>
+      <div class="row"><label>Surgir em</label><input type="range" data-k="fade" min="1" max="15" step="0.5"><output></output></div>
+      <div class="row"><label>Gravidade</label><div class="seg" data-k="grav"><button data-v="off">Desligada</button><button data-v="level">Nivelada</button><button data-v="real">Real</button></div></div>
+    </div>
+    <p class="hint">Gravidade desligada: o baralho fica onde você deixar. Nivelada ou Real: ele escorrega quando você inclina o iPad.</p>
+
+    <h3>Saída com dois toques</h3>
+    <div class="grp">
+      <div class="row"><div class="seg" data-k="exit"><button data-v="left">Esquerda</button><button data-v="right">Direita</button><button data-v="up">Cima</button><button data-v="down">Baixo</button><button data-v="tap">Onde eu tocar</button></div></div>
+      <div class="row"><label>Duração da saída</label><input type="range" data-k="out" min="0.3" max="3" step="0.1"><output></output></div>
+    </div>
+    <p class="hint">Onde eu tocar: ele sai pelo lado mais próximo dos dois toques.</p>
+
+    <h3>Tamanho real</h3>
+    <div class="grp">
+      <div class="row"><label>Aparelho</label><div class="seg" data-k="model"><button data-v="std">iPad 9,7" ou maior</button><button data-v="mini">iPad mini</button></div></div>
+      <div class="row"><label>Calibrar</label><button class="btn alt" id="calB" style="margin:0;padding:12px;font-size:16px">Comparar com a caixa de verdade</button></div>
+    </div>
+    <p class="hint" id="sizeHint"></p>
+
+    <h3>Como usar</h3>
+    <div class="grp"><ol id="how">
+      <li>Segure o canto de baixo até a marcação acender.</li>
+      <li>Passado o timer, o baralho surge devagar em 6,3 × 8,8 cm.</li>
+      <li>Mova com um dedo. Pinça abrindo: vira 12 × 18 cm. Pinça fechando: volta ao normal.</li>
+      <li>Dois toques: sai sozinho. Arrastar para fora de qualquer lado também tira.</li>
+      <li>Sem baralho na tela, arraste dois dedos para baixo para abrir estes ajustes.</li>
+    </ol></div>
+    <p class="hint" id="diag"></p>
+    <button class="btn" id="close2" style="margin-top:22px">Pronto</button>
+  </div></div>
+
+  <div id="calib" class="hidden">
+    <p>Encoste a caixa de baralho de verdade na tela e ajuste até a imagem ficar do mesmo tamanho.</p>
+    <img id="calImg" alt="">
+    <div class="ft"><div><button class="s" id="calM">−</button><input type="range" id="calR" min="0.75" max="1.3" step="0.005"><button class="s" id="calP">+</button></div><button class="btn" id="calOk">Salvar tamanho</button></div>
+  </div>
+</div>
+<input type="file" id="file" accept="image/*" style="position:fixed;left:-999px;top:0">
+
+<script>
+(function(){
+'use strict';
+var VERSION='1.0';
+var $=function(s){return document.querySelector(s)};
+var clamp=function(v,a,b){return Math.min(b,Math.max(a,v))};
+var now=function(){return performance.now()};
+var root=$('#root'),cam=$('#cam'),deck=$('#deck'),face=$('#face'),touch=$('#touch'),menu=$('#menu'),hdr=$('#hdr'),dot=$('#dot'),focus=$('#focus');
+var STANDALONE=navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+
+/* ================= ajustes ================= */
+var cfg={box:'rider',corner:'both',hold:1,mark:'hdr',delay:5,fade:5,grav:'off',exit:'right',out:.8,model:'std',cal:1};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem('jumbo-cfg')||'{}'))}catch(e){}
+function save(){try{localStorage.setItem('jumbo-cfg',JSON.stringify(cfg))}catch(e){}}
+
+/* ================= tela ================= */
+var W=768,H=1024;
+function layout(){
+  var iw=window.innerWidth,ih=window.innerHeight,land=iw>ih;
+  if(STANDALONE){ // o iOS às vezes informa uma altura menor que a tela (faixa preta embaixo)
+    var a=Math.min(screen.width,screen.height),b=Math.max(screen.width,screen.height);
+    W=Math.max(iw,land?b:a);H=Math.max(ih,land?a:b);
+    if(W-iw>120)W=iw;if(H-ih>120)H=ih; // Split View
+  }else{W=iw;H=ih}
+  root.style.width=W+'px';root.style.height=H+'px';
+  sizeDeck();
+  if(D.on&&!D.drag&&!D.leaving){D.x=clamp(D.x,0,W);D.y=clamp(D.y,0,H)}
+  place();
+}
+
+/* ================= tamanho em centímetros ================= */
+function ptcm(){return (cfg.model==='mini'?163:132)/2.54*cfg.cal}
+var SM={w:6.3,h:8.8},JB={w:12,h:18};
+var Z={ws:0,hs:0,wj:0,hj:0};
+function sizeDeck(){
+  var k=ptcm();Z.ws=SM.w*k;Z.hs=SM.h*k;Z.wj=JB.w*k;Z.hj=JB.h*k;
+  deck.style.width=Z.wj+'px';deck.style.height=Z.hj+'px'; // desenhado no tamanho maior e reduzido: sempre nítido
+}
+
+/* ================= baralho ================= */
+var D={on:false,ready:false,drag:false,leaving:false,x:0,y:0,t:0,vx:0,vy:0};
+var timers={count:0,fade:0},armed=false,anim=0;
+function dims(){return {w:Z.ws+(Z.wj-Z.ws)*D.t,h:Z.hs+(Z.hj-Z.hs)*D.t}}
+function place(){
+  var d=dims();
+  deck.style.transform='translate3d('+(D.x-d.w/2)+'px,'+(D.y-d.h/2)+'px,0) scale('+(d.w/Z.wj)+','+(d.h/Z.hj)+')';
+}
+function mark(on){
+  hdr.classList.toggle('on',on&&cfg.mark!=='dot');
+  dot.classList.toggle('on',on&&cfg.mark!=='hdr');
+}
+function arm(side){
+  if(D.on)return;
+  if(armed){armed=false;clearTimeout(timers.count);mark(false);return}
+  armed=true;dot.style.left=side==='left'?'26px':'auto';dot.style.right=side==='left'?'auto':'26px';
+  mark(true);
+  timers.count=setTimeout(appear,Math.max(cfg.delay*1000,600)); // no mínimo 0,6 s para dar tempo de ver a marcação
+}
+function appear(){
+  armed=false;mark(false);stopAnim();hideFocus();
+  D.on=true;D.ready=false;D.drag=false;D.leaving=false;D.t=0;D.x=W/2;D.y=H/2;D.vx=D.vy=0;
+  place();
+  face.style.transition='none';face.style.opacity=0;deck.style.visibility='visible';
+  void face.offsetWidth;
+  face.style.transition='opacity '+cfg.fade+'s linear';face.style.opacity=1;
+  clearTimeout(timers.fade);
+  timers.fade=setTimeout(function(){if(D.on){D.ready=true;G.x0=G.x;G.y0=G.y;if(cfg.grav!=='off')startPhysics()}},cfg.fade*1000);
+}
+function gone(){
+  stopAnim();clearTimeout(timers.fade);
+  D.on=D.ready=D.drag=D.leaving=false;deck.style.visibility='hidden';face.style.transition='none';face.style.opacity=0;T.mode=null;
+}
+function stopAnim(){if(anim){cancelAnimationFrame(anim);anim=0}}
+function tween(ms,ease,step,end){
+  stopAnim();var t0=now();
+  (function f(){var p=Math.min(1,(now()-t0)/ms);step(ease(p));if(p<1)anim=requestAnimationFrame(f);else{anim=0;if(end)end()}})();
+}
+var easeOut=function(p){return 1-Math.pow(1-p,3)},easeIn=function(p){return p*p*(.6+.4*p)},easeSoft=function(p){return p<.5?2*p*p:1-Math.pow(-2*p+2,2)/2};
+function exitTo(side,ms,ease){
+  if(!D.on||D.leaving)return;
+  D.leaving=true;D.drag=false;
+  var d=dims(),x0=D.x,y0=D.y,x1=x0,y1=y0,m=40;
+  if(side==='left')x1=-d.w/2-m;else if(side==='right')x1=W+d.w/2+m;else if(side==='up')y1=-d.h/2-m;else y1=H+d.h/2+m;
+  tween(ms,ease,function(p){D.x=x0+(x1-x0)*p;D.y=y0+(y1-y0)*p;place()},gone);
+}
+function snapSize(t1){
+  var t0=D.t,x0=D.x,y0=D.y,w=Z.ws+(Z.wj-Z.ws)*t1,h=Z.hs+(Z.hj-Z.hs)*t1;
+  var x1=w<W?clamp(x0,w/2,W-w/2):W/2,y1=h<H?clamp(y0,h/2,H-h/2):H/2; // cabe inteiro na tela
+  tween(380,easeOut,function(p){D.t=t0+(t1-t0)*p;D.x=x0+(x1-x0)*p;D.y=y0+(y1-y0)*p;place()},function(){if(cfg.grav!=='off')startPhysics()});
+}
+
+/* ================= gravidade (opcional) ================= */
+var G={x:0,y:0,x0:0,y0:0,on:false,last:0};
+function onOri(e){
+  if(e.beta==null||e.gamma==null)return;
+  var r=Math.PI/180,gx=Math.sin(e.gamma*r)*Math.cos(e.beta*r),gy=Math.sin(e.beta*r),o=(window.orientation||0)*r;
+  var x=gx*Math.cos(o)-gy*Math.sin(o),y=gx*Math.sin(o)+gy*Math.cos(o);
+  G.x+=(x-G.x)*.4;G.y+=(y-G.y)*.4;
+}
+function sensors(){ // precisa ser chamado a partir de um toque
+  if(cfg.grav==='off'||G.on)return;
+  var E=window.DeviceOrientationEvent,go=function(){if(!G.on){G.on=true;window.addEventListener('deviceorientation',onOri)}};
+  if(E&&typeof E.requestPermission==='function'){E.requestPermission().then(function(r){if(r==='granted')go()}).catch(function(){})}
+  else go();
+}
+function startPhysics(){
+  stopAnim();G.last=now();
+  (function f(){
+    if(!D.on||D.leaving||D.drag||cfg.grav==='off'){anim=0;return}
+    var n=now(),dt=clamp((n-G.last)/1000,.001,.04);G.last=n;
+    var lv=cfg.grav==='level',k=Math.exp(-1.6*dt),d=dims(),hw=d.w/2,hh=d.h/2,R=.25;
+    D.vx=(D.vx+(G.x-(lv?G.x0:0))*3000*dt)*k;D.vy=(D.vy+(G.y-(lv?G.y0:0))*3000*dt)*k;
+    D.x+=D.vx*dt;D.y+=D.vy*dt;
+    if(D.x<hw){D.x=hw;D.vx=D.vx<-60?-D.vx*R:0}else if(D.x>W-hw){D.x=W-hw;D.vx=D.vx>60?-D.vx*R:0}
+    if(D.y<hh){D.y=hh;D.vy=D.vy<-60?-D.vy*R:0}else if(D.y>H-hh){D.y=H-hh;D.vy=D.vy>60?-D.vy*R:0}
+    place();anim=requestAnimationFrame(f);
+  })();
+}
+
+/* ================= gestos ================= */
+var T={mode:null,x0:0,y0:0,t0:0,ox:0,oy:0,hist:[],lastTap:0,d0:0,w0:0,t1:0,a:null,hold:0,z0:1};
+function pts(e){var o=[];for(var i=0;i<e.touches.length;i++)o.push({x:e.touches[i].clientX,y:e.touches[i].clientY});return o}
+function hitDeck(p){var d=dims();return Math.abs(p.x-D.x)<=d.w/2+12&&Math.abs(p.y-D.y)<=d.h/2+12}
+function cornerOf(p){
+  if(p.y<H*.84)return null;
+  if(p.x<W*.22&&cfg.corner!=='right')return 'left';
+  if(p.x>W*.78&&cfg.corner!=='left')return 'right';
+  return null;
+}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function inZoom(p){return p.x<64&&Math.abs(p.y-H/2)<140}
+function ctrl(p){
+  if(p.x<W-92)return null;
+  var y=p.y-H/2;
+  if(Math.abs(y)<40)return 'shut';
+  if(y>-104&&y<-52)return 'flip';
+  return 'ui';
+}
+function down(p){
+  clearTimeout(T.hold);
+  if(p.length===1){
+    var q=p[0];T.x0=q.x;T.y0=q.y;T.t0=now();T.mode='tap';T.hist=[{x:q.x,y:q.y,t:T.t0}];
+    if(D.on){
+      if(D.leaving){T.mode=null;return}
+      if(hitDeck(q)){T.mode='drag';stopAnim();D.drag=true;D.vx=D.vy=0;T.ox=D.x-q.x;T.oy=D.y-q.y}
+      return;
+    }
+    var c=cornerOf(q);
+    if(c){T.mode='hold';T.hold=setTimeout(function(){if(T.mode==='hold'){T.mode='held';arm(c)}},cfg.hold*1000);return}
+    if(inZoom(q)){T.mode='zoom';zoomAt(q.y);return}
+    if(ctrl(q)==='shut')$('#shut').classList.add('dn');
+  }else if(p.length===2){
+    T.lastTap=0;D.drag=false;
+    T.d0=Math.max(30,dist(p[0],p[1]));T.a=p;
+    if(D.on){if(D.leaving)return;stopAnim();T.mode='pinch';T.w0=dims().w;T.t1=D.t}
+    else{T.mode='two';T.z0=zoom}
+  }else T.mode=null;
+}
+function move(p){
+  var q=p[0],n=now();
+  if(T.mode==='drag'){
+    D.x=q.x+T.ox;D.y=q.y+T.oy;place();
+    T.hist.push({x:q.x,y:q.y,t:n});while(T.hist.length>2&&n-T.hist[0].t>110)T.hist.shift();
+  }else if(T.mode==='hold'){
+    if(Math.hypot(q.x-T.x0,q.y-T.y0)>24){clearTimeout(T.hold);T.mode='moved'}
+  }else if(T.mode==='tap'){
+    if(Math.hypot(q.x-T.x0,q.y-T.y0)>24)T.mode='moved';
+  }else if(T.mode==='zoom')zoomAt(q.y);
+  else if(T.mode==='pinch'&&p.length>1){
+    var w=T.w0*dist(p[0],p[1])/T.d0;D.t=clamp((w-Z.ws)/(Z.wj-Z.ws),0,1);place();
+  }else if((T.mode==='two'||T.mode==='camzoom')&&p.length>1){
+    var dd=dist(p[0],p[1])-T.d0,y0=p[0].y-T.a[0].y,y1=p[1].y-T.a[1].y;
+    if(T.mode==='two'){
+      if(Math.min(y0,y1)>90&&Math.abs(dd)<70){T.mode=null;openMenu();return}
+      if(Math.abs(dd)>50&&y0*y1<=0)T.mode='camzoom';
+    }
+    if(T.mode==='camzoom')setZoom(T.z0*dist(p[0],p[1])/T.d0);
+  }
+}
+function up(left,cancel){
+  clearTimeout(T.hold);$('#shut').classList.remove('dn');
+  var m=T.mode,n=now();
+  if(m==='pinch'){
+    if(left.length<2){
+      T.mode=null;
+      snapSize(T.t1<.5?(D.t>T.t1+.12?1:0):(D.t<T.t1-.12?0:1)); // basta abrir um pouco e ele completa sozinho
+    }
+    return;
+  }
+  if(left.length)return;
+  T.mode=null;
+  if(m==='drag'){
+    D.drag=false;
+    var h=T.hist,a=h[0],b=h[h.length-1],dt=(b.t-a.t)/1000,vx=0,vy=0;
+    if(h.length>1&&dt>.01&&n-b.t<90){vx=(b.x-a.x)/dt;vy=(b.y-a.y)/dt}
+    if(!cancel&&Math.hypot(b.x-T.x0,b.y-T.y0)<14&&Math.abs(D.x-T.ox-T.x0)<14&&n-T.t0<450){tapped({x:b.x,y:b.y});if(!D.leaving&&cfg.grav!=='off'&&D.ready)startPhysics();return}
+    T.lastTap=0;
+    var d=dims(),off=[['left',(d.w/2-D.x)/d.w],['right',(D.x+d.w/2-W)/d.w],['up',(d.h/2-D.y)/d.h],['down',(D.y+d.h/2-H)/d.h]].sort(function(p,q){return q[1]-p[1]});
+    var sp=Math.hypot(vx,vy),side=Math.abs(vx)>Math.abs(vy)?(vx>0?'right':'left'):(vy>0?'down':'up');
+    var flick=sp>1100&&(cfg.grav==='off'||off[0][1]>0);
+    if(flick)exitTo(side,320,easeOut);
+    else if(off[0][1]>.3)exitTo(off[0][0],420,easeSoft);
+    else if(cfg.grav!=='off'&&D.ready){var k=Math.min(1,2200/(sp||1));D.vx=vx*k;D.vy=vy*k;startPhysics()}
+    return;
+  }
+  if(cancel)return;
+  if(m==='tap'&&n-T.t0<500)tapped({x:T.x0,y:T.y0});
+}
+function tapped(p){
+  if(D.on){
+    var n=now();
+    if(D.ready&&!D.leaving&&n-T.lastTap<420){
+      T.lastTap=0;var s=cfg.exit;
+      if(s==='tap'){var l=[['left',p.x/W],['right',1-p.x/W],['up',p.y/H],['down',1-p.y/H]].sort(function(a,b){return a[1]-b[1]});s=l[0][0]}
+      exitTo(s,cfg.out*1000,easeIn);
+    }else T.lastTap=n;
+    return;
+  }
+  var c=ctrl(p);
+  if(c==='shut')shoot();else if(c==='flip')flip();else if(!c)showFocus(p.x,p.y);
+}
+var touching=false;
+touch.addEventListener('touchstart',function(e){touching=true;e.preventDefault();down(pts(e))},{passive:false});
+touch.addEventListener('touchmove',function(e){e.preventDefault();move(pts(e))},{passive:false});
+touch.addEventListener('touchend',function(e){e.preventDefault();up(pts(e),false);gesture()},{passive:false});
+touch.addEventListener('touchcancel',function(e){up(pts(e),true)},{passive:false});
+/* mouse: só para conferir no computador */
+var ms=false;
+touch.addEventListener('mousedown',function(e){if(touching)return;ms=true;down([{x:e.clientX,y:e.clientY}])});
+window.addEventListener('mousemove',function(e){if(ms)move([{x:e.clientX,y:e.clientY}])});
+window.addEventListener('mouseup',function(){if(ms){ms=false;up([],false);gesture()}});
+touch.addEventListener('wheel',function(e){if(D.on&&!D.leaving){snapSize(e.deltaY<0?1:0)}});
+['gesturestart','gesturechange','dblclick','contextmenu'].forEach(function(t){document.addEventListener(t,function(e){e.preventDefault()})});
+
+/* ================= câmera ================= */
+var stream=null,facing='environment',camBusy=false,zoom=1,camErr='';
+function setZoom(z){
+  zoom=clamp(z,1,5);var p=Math.log(zoom)/Math.log(5);
+  $('#knob').style.top=(238-p*203)+'px';
+  cam.style.transform='scale('+(facing==='user'?-zoom:zoom)+','+zoom+')';
+}
+function zoomAt(y){var p=clamp((H/2+110-y)/203,0,1);setZoom(Math.pow(5,p))}
+function stopCam(){if(stream){stream.getTracks().forEach(function(t){t.onended=null;t.stop()});stream=null}}
+function openCam(){
+  if(camBusy)return Promise.resolve();
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camErr='sem suporte';return Promise.reject(new Error('nocam'))}
+  camBusy=true;stopCam();
+  var gum=function(v){return navigator.mediaDevices.getUserMedia({audio:false,video:v})};
+  var big=window.OLD?{w:1280,h:960}:{w:1920,h:1440};
+  return gum({facingMode:{ideal:facing},width:{ideal:big.w},height:{ideal:big.h}})
+    .catch(function(e){if(e&&e.name==='NotAllowedError')throw e;return gum({facingMode:facing})})
+    .then(function(s){
+      stream=s;camErr='';cam.srcObject=s;setZoom(1);
+      s.getVideoTracks()[0].onended=function(){setTimeout(resume,300)};
+      var p=cam.play();return p&&p.catch?p.catch(function(){}):0;
+    })
+    .then(function(){camBusy=false},function(e){camBusy=false;camErr=e&&e.name||'erro';throw e});
+}
+function resume(){
+  if(document.hidden||!started)return;
+  var t=stream&&stream.getVideoTracks()[0];
+  if(!t||t.readyState!=='live'||t.muted)openCam().catch(camFail);
+  else{var p=cam.play();if(p&&p.catch)p.catch(function(){})}
+  wake();
+}
+document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(resume,250)});
+window.addEventListener('pageshow',function(){setTimeout(resume,250)});
+function flip(){facing=facing==='user'?'environment':'user';openCam().catch(camFail)}
+function shoot(){
+  var b=$('#blink');b.style.transition='none';b.style.opacity=1;
+  setTimeout(function(){b.style.transition='opacity .18s';b.style.opacity=0},60);
+  try{
+    var g=$('#thumb').getContext('2d'),vw=cam.videoWidth,vh=cam.videoHeight,s=Math.min(vw,vh)/zoom;
+    g.save();if(facing==='user'){g.translate(84,0);g.scale(-1,1)}
+    g.drawImage(cam,(vw-s)/2,(vh-s)/2,s,s,0,0,84,84);g.restore();
+  }catch(e){}
+}
+var fT=0;
+function showFocus(x,y){
+  focus.classList.remove('on');focus.style.left=x+'px';focus.style.top=y+'px';void focus.offsetWidth;focus.classList.add('on');
+  clearTimeout(fT);fT=setTimeout(hideFocus,2200);
+}
+function hideFocus(){focus.classList.remove('on')}
+
+/* tela sempre acesa + tela cheia (só quando aberto no Safari) */
+var wl=null,wantFull=false;
+function wake(){try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(function(l){wl=l}).catch(function(){})}catch(e){}}
+function gesture(){sensors();if(wantFull)full()}
+function full(){
+  if(STANDALONE||document.fullscreenElement||document.webkitFullscreenElement)return;
+  var el=document.documentElement,f=el.requestFullscreen||el.webkitRequestFullscreen;
+  try{if(f){var p=f.call(el);if(p&&p.catch)p.catch(function(){})}}catch(e){}
+  setTimeout(layout,400);setTimeout(layout,1200);
+}
+
+/* ================= abertura ================= */
+var started=false;
+function card(t,p,b,fn){$('#stT').textContent=t;$('#stP').textContent=p;$('#stB').textContent=b;$('#stB').onclick=fn;$('#start').classList.remove('hidden')}
+function go(){
+  $('#start').classList.add('hidden');started=true;wake();
+  openCam().then(function(){setTimeout(function(){if(!D.on)showFocus(W/2,H/2)},350)}).catch(camFail);
+}
+function camFail(e){
+  if(e&&e.message==='nocam'&&STANDALONE)
+    card('Câmera indisponível neste modo','Este iPad tem um iOS antigo, que só libera a câmera dentro do Safari. Abra o mesmo link pelo Safari.','Tentar de novo',go);
+  else if(e&&e.name==='NotAllowedError')
+    card('A câmera está bloqueada','Feche o app, abra de novo e toque em Permitir. Se a pergunta não aparecer: Ajustes › Safari › Câmera › Permitir.','Tentar de novo',go);
+  else card('Não consegui abrir a câmera','Feche outros apps que estejam usando a câmera e tente de novo.','Tentar de novo',go);
+}
+function boot(){
+  if(STANDALONE){go();return}
+  if(window.OLD)card('Invisível Jumbo','Neste iPad a câmera só funciona pelo Safari. Toque abaixo para abrir em tela cheia e permita a câmera.','Abrir a câmera',function(){wantFull=true;full();go()});
+  else card('Invisível Jumbo','Para a tela cheia sem as barras: toque em Compartilhar › Adicionar à Tela de Início e abra pelo ícone. Para testar agora, continue por aqui.','Continuar por aqui',go);
+}
+
+/* ================= imagem do baralho ================= */
+var myUrl=null,db=null;
+function openDB(){return db||(db=new Promise(function(res,rej){
+  try{var r=indexedDB.open('invisivel-jumbo',1);r.onupgradeneeded=function(){r.result.createObjectStore('img')};r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}}catch(e){rej(e)}}))}
+function dbGet(){return openDB().then(function(d){return new Promise(function(res,rej){var q=d.transaction('img').objectStore('img').get('minha');q.onsuccess=function(){res(q.result)};q.onerror=function(){rej(q.error)}})})}
+function dbSet(v){return openDB().then(function(d){return new Promise(function(res,rej){var t=d.transaction('img','readwrite');t.objectStore('img').put(v,'minha');t.oncomplete=res;t.onerror=function(){rej(t.error)}})})}
+function setFace(){
+  var own=cfg.box==='foto'&&myUrl,src=own?myUrl:(cfg.box==='elite'?'caixa-elite.jpg':'caixa-rider.jpg');
+  face.className=own?'png':'box';
+  face.style.backgroundImage='url('+src+')';
+  face.style.borderRadius=own?'0':(cfg.box==='elite'?'1.4%/.95%':'4.1%/2.75%');
+  $('#calImg').src=src;$('#calImg').style.borderRadius=face.style.borderRadius;
+  var im=new Image();im.src=src; // já deixa carregada
+}
+function showMine(){if(myUrl){$('#myBox').className='';$('#myBox').style.backgroundImage='url('+myUrl+')';$('#myCap').textContent='Minha foto'}}
+$('#file').addEventListener('change',function(e){
+  var f=e.target.files[0];e.target.value='';if(!f)return;
+  var u=URL.createObjectURL(f),im=new Image();
+  im.onload=function(){
+    var s=Math.min(1,1900/Math.max(im.naturalWidth,im.naturalHeight)),w=Math.round(im.naturalWidth*s),h=Math.round(im.naturalHeight*s);
+    var c=document.createElement('canvas');c.width=w;c.height=h;var g=c.getContext('2d');g.drawImage(im,0,0,w,h);
+    var d=g.getImageData(0,0,w,h).data,x0=w,y0=h,x1=0,y1=0,x,y; // apara as margens transparentes: o baralho fica com a medida certa
+    for(y=0;y<h;y++)for(x=0;x<w;x++)if(d[(y*w+x)*4+3]>40){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+    if(x1<=x0||y1<=y0){x0=y0=0;x1=w-1;y1=h-1}
+    var o=document.createElement('canvas');o.width=x1-x0+1;o.height=y1-y0+1;o.getContext('2d').drawImage(c,-x0,-y0);
+    o.toBlob(function(b){
+      if(myUrl)URL.revokeObjectURL(myUrl);myUrl=URL.createObjectURL(b);cfg.box='foto';save();showMine();sync();setFace();
+      dbSet(b).catch(function(){});
+    },'image/png');
+    URL.revokeObjectURL(u);
+  };
+  im.onerror=function(){alertCard()};im.src=u;
+});
+function alertCard(){$('#myCap').textContent='Não abriu, tente outra'}
+
+/* ================= janela de ajustes ================= */
+function openMenu(){
+  if(armed){armed=false;clearTimeout(timers.count);mark(false)}
+  sync();menu.scrollTop=0;menu.classList.remove('hidden');
+}
+function closeMenu(){menu.classList.add('hidden');save();sensors()}
+$('#close').onclick=$('#close2').onclick=closeMenu;
+var fmt=function(v){return String(v).replace('.',',')+' s'};
+function sync(){
+  document.querySelectorAll('.seg').forEach(function(s){s.querySelectorAll('button').forEach(function(b){b.classList.toggle('on',b.dataset.v===cfg[s.dataset.k])})});
+  document.querySelectorAll('#menu input[data-k]').forEach(function(i){i.value=cfg[i.dataset.k];i.nextElementSibling.textContent=fmt(cfg[i.dataset.k])});
+  document.querySelectorAll('#boxes>div').forEach(function(b){b.classList.toggle('on',b.dataset.v===cfg.box)});
+  var fits=Z.wj<=W+1&&Z.hj<=H+1;
+  $('#sizeHint').textContent='Normal 6,3 × 8,8 cm, jumbo 12 × 18 cm. '+(fits?'O jumbo cabe inteiro nesta tela.':'Nesta posição o jumbo passa da borda da tela: use o iPad em pé.');
+  $('#ver').textContent='Versão '+VERSION;
+  $('#diag').textContent='Versão '+VERSION+' · '+(window.IOS?'iOS '+Math.floor(window.IOS)+'.'+Math.round(window.IOS*100%100):'outro sistema')+' · '+(STANDALONE?'app instalado':'navegador')+' · tela '+W+'×'+H+' · câmera '+(stream?cam.videoWidth+'×'+cam.videoHeight:'parada '+camErr);
+}
+document.querySelectorAll('.seg').forEach(function(s){s.addEventListener('click',function(e){
+  var b=e.target.closest('button');if(!b)return;cfg[s.dataset.k]=b.dataset.v;
+  if(s.dataset.k==='model')cfg.cal=1;
+  save();layout();sync();if(s.dataset.k==='grav')sensors();
+})});
+document.querySelectorAll('#menu input[data-k]').forEach(function(i){i.addEventListener('input',function(){cfg[i.dataset.k]=parseFloat(i.value);save();sync()})});
+$('#boxes').addEventListener('click',function(e){
+  var b=e.target.closest('[data-v]');if(!b)return;
+  if(b.dataset.v==='foto'&&(!myUrl||cfg.box==='foto')){$('#file').click();return}
+  cfg.box=b.dataset.v;save();sync();setFace();
+});
+
+/* calibração */
+var cal0=1;
+function drawCal(){layout();var i=$('#calImg');i.style.width=Z.ws+'px';i.style.height=Z.hs+'px';i.style.left=(W-Z.ws)/2+'px';i.style.top=(H-Z.hs)/2-20+'px';$('#calR').value=cfg.cal}
+$('#calB').onclick=function(){$('#calib').classList.remove('hidden');drawCal()};
+$('#calR').addEventListener('input',function(){cfg.cal=parseFloat(this.value);drawCal()});
+$('#calM').onclick=function(){cfg.cal=clamp(Math.round((cfg.cal-.005)*1000)/1000,.75,1.3);drawCal()};
+$('#calP').onclick=function(){cfg.cal=clamp(Math.round((cfg.cal+.005)*1000)/1000,.75,1.3);drawCal()};
+$('#calOk').onclick=function(){save();$('#calib').classList.add('hidden');sync()};
+
+/* ================= início ================= */
+window.addEventListener('resize',layout);
+window.addEventListener('orientationchange',function(){layout();setTimeout(layout,100);setTimeout(layout,400)});
+setZoom(1);setFace();layout();sync();boot();
+dbGet().then(function(b){if(b){myUrl=URL.createObjectURL(b);showMine();setFace()}else if(cfg.box==='foto'){cfg.box='rider';sync();setFace()}}).catch(function(){});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(function(){});
+window.__j={D:D,Z:Z,cfg:cfg,state:function(){return {armed:armed,on:D.on,ready:D.ready,x:D.x,y:D.y,t:D.t,leaving:D.leaving,mode:T.mode,W:W,H:H,w:dims().w,h:dims().h,zoom:zoom}}};
+})();
+</script>
+</body>
+</html>
