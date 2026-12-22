@@ -166,12 +166,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
     </div>
     <p class="hint">Gravidade desligada: o baralho fica onde você deixar. Nivelada ou Real: ele escorrega quando você inclina o iPad.</p>
 
-    <h3>Saída com dois toques</h3>
+    <h3>Saída</h3>
     <div class="grp">
       <div class="row"><div class="seg" data-k="exit"><button data-v="left">Esquerda</button><button data-v="right">Direita</button><button data-v="up">Cima</button><button data-v="down">Baixo</button><button data-v="tap">Onde eu tocar</button></div></div>
+      <div class="row"><label>Sair arrastando</label><div class="seg" data-k="sens"><button data-v="alta">Bem sensível</button><button data-v="media">Médio</button><button data-v="baixa">Pouco sensível</button></div></div>
       <div class="row"><label>Duração da saída</label><input type="range" data-k="out" min="0.3" max="3" step="0.1"><output></output></div>
     </div>
-    <p class="hint">Onde eu tocar: ele sai pelo lado mais próximo dos dois toques.</p>
+    <p class="hint">Dois toques: sai pelo lado escolhido (Onde eu tocar: pelo lado mais próximo dos toques). Arrastando: com "Bem sensível", basta levar o baralho até a borda e soltar, mesmo devagar.</p>
 
     <h3>Tamanho real</h3>
     <div class="grp">
@@ -203,7 +204,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 <script>
 (function(){
 'use strict';
-var VERSION='1.2';
+var VERSION='1.3';
 var NATIVE=!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.cam); // dentro do app nativo a câmera é do iPad, por trás da página
 function nat(o){window.webkit.messageHandlers.cam.postMessage(o)}
 if(NATIVE)document.documentElement.className='nat';
@@ -214,7 +215,7 @@ var root=$('#root'),cam=$('#cam'),deck=$('#deck'),face=$('#face'),touch=$('#touc
 var STANDALONE=navigator.standalone===true||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
 
 /* ================= ajustes ================= */
-var cfg={v:2,box:'bigbox',corner:'both',hold:1,mark:'hdr',delay:5,fade:5,grav:'off',exit:'right',out:.8,model:'std',cal:1};
+var cfg={v:2,box:'bigbox',corner:'both',hold:1,mark:'hdr',delay:5,fade:5,grav:'off',exit:'right',out:.8,sens:'alta',model:'std',cal:1};
 try{var old=JSON.parse(localStorage.getItem('jumbo-cfg')||'{}');if(!old.v){old.v=2;old.box='bigbox'}Object.assign(cfg,old)}catch(e){} // v1.1: a Big Box passa a ser a caixa padrão
 function save(){try{localStorage.setItem('jumbo-cfg',JSON.stringify(cfg))}catch(e){}}
 
@@ -411,11 +412,18 @@ function up(left,cancel){
     if(h.length>1&&dt>.01&&n-b.t<90){vx=(b.x-a.x)/dt;vy=(b.y-a.y)/dt}
     if(!cancel&&Math.hypot(b.x-T.x0,b.y-T.y0)<14&&Math.abs(D.x-T.ox-T.x0)<14&&n-T.t0<450){tapped({x:b.x,y:b.y});if(!D.leaving&&cfg.grav!=='off'&&D.ready)startPhysics();return}
     T.lastTap=0;
-    var d=dims(),off=[['left',(d.w/2-D.x)/d.w],['right',(D.x+d.w/2-W)/d.w],['up',(d.h/2-D.y)/d.h],['down',(D.y+d.h/2-H)/d.h]].sort(function(p,q){return q[1]-p[1]});
+    /* saída arrastando: o baralho sai se (1) passou um pouco da borda, (2) o dedo foi solto perto da borda,
+       andando na direção dela, ou (3) foi um movimento rápido. A sensibilidade muda os limites. */
+    var S={alta:{off:.06,band:90,fl:650},media:{off:.15,band:50,fl:900},baixa:{off:.3,band:0,fl:1100}}[cfg.sens]||{off:.06,band:90,fl:650};
+    var d=dims(),mx=b.x-T.x0,my=b.y-T.y0;
+    var off=[['left',(d.w/2-D.x)/d.w,-mx],['right',(D.x+d.w/2-W)/d.w,mx],['up',(d.h/2-D.y)/d.h,-my],['down',(D.y+d.h/2-H)/d.h,my]]
+      .filter(function(o){return o[2]>20}).sort(function(p,q){return q[1]-p[1]}); // só os lados para onde ele foi arrastado
+    var near=[['left',b.x],['right',W-b.x],['up',b.y],['down',H-b.y]].filter(function(o){return o[1]<S.band&&{left:-mx,right:mx,up:-my,down:my}[o[0]]>40}).sort(function(p,q){return p[1]-q[1]});
     var sp=Math.hypot(vx,vy),side=Math.abs(vx)>Math.abs(vy)?(vx>0?'right':'left'):(vy>0?'down':'up');
-    var flick=sp>1100&&(cfg.grav==='off'||off[0][1]>0);
-    if(flick)exitTo(side,320,easeOut);
-    else if(off[0][1]>.3)exitTo(off[0][0],420,easeSoft);
+    var flick=sp>S.fl&&(cfg.grav==='off'||(off[0]&&off[0][1]>0));
+    if(flick)exitTo(side,300,easeOut);
+    else if(off[0]&&off[0][1]>S.off)exitTo(off[0][0],380,easeSoft);
+    else if(near[0])exitTo(near[0][0],380,easeSoft);
     else if(cfg.grav!=='off'&&D.ready){var k=Math.min(1,2200/(sp||1));D.vx=vx*k;D.vy=vy*k;startPhysics()}
     return;
   }
