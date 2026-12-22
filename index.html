@@ -203,7 +203,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 <script>
 (function(){
 'use strict';
-var VERSION='1.1';
+var VERSION='1.2';
 var NATIVE=!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.cam); // dentro do app nativo a câmera é do iPad, por trás da página
 function nat(o){window.webkit.messageHandlers.cam.postMessage(o)}
 if(NATIVE)document.documentElement.className='nat';
