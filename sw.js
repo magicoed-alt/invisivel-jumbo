@@ -1,6 +1,6 @@
 // trocar o número a cada versão nova do app
-const V = 'invisivel-jumbo-1.0';
-const FILES = ['./', './index.html', './manifest.webmanifest', './caixa-rider.jpg', './caixa-elite.jpg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const V = 'invisivel-jumbo-1.1';
+const FILES = ['./', './index.html', './manifest.webmanifest', './caixa-bigbox.jpg', './caixa-rider.jpg', './caixa-elite.jpg', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
